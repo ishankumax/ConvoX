@@ -148,7 +148,7 @@ const SignUpPage = () => {
 
       <AuthImagePattern
         title="Join our community"
-        subtitle="VartaLoop is a social media platform that allows you to connect with friends and family, share your thoughts ans stay updated."
+        subtitle="Socket Talk is a social media platform that allows you to connect with friends and family, share your thoughts and stay updated."
       />
     </div>
   );

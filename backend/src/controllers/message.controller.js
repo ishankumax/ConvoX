@@ -7,9 +7,10 @@ import { getReceiverSocketId, io } from "../lib/socket.js";
 export const getUsersForSidebar = async (req, res) => {
   try {
     const loggedInUserId = req.user._id;
-    const filteredUsers = await User.find({ _id: { $ne: loggedInUserId } }).select("-password");
-
-    res.status(200).json(filteredUsers);
+    // Get only friends instead of all users
+    const user = await User.findById(loggedInUserId).populate("friends", "-password");
+    
+    res.status(200).json(user.friends || []);
   } catch (error) {
     console.error("Error in getUsersForSidebar: ", error.message);
     res.status(500).json({ error: "Internal server error" });
@@ -40,6 +41,12 @@ export const sendMessage = async (req, res) => {
     const { text, image } = req.body;
     const { id: receiverId } = req.params;
     const senderId = req.user._id;
+
+    // Check if sender and receiver are friends
+    const sender = await User.findById(senderId);
+    if (!sender.friends.includes(receiverId)) {
+      return res.status(403).json({ error: "You can only message your friends" });
+    }
 
     let imageUrl;
     if (image) {

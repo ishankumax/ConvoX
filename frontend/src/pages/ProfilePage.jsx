@@ -1,10 +1,19 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useAuthStore } from "../store/useAuthStore";
-import { Camera, Mail, User } from "lucide-react";
+import { useFriendStore } from "../store/useFriendStore";
+import { Camera, Mail, User, Copy, Plus, X } from "lucide-react";
 
 const ProfilePage = () => {
   const { authUser, isUpdatingProfile, updateProfile } = useAuthStore();
+  const { friendCode, getFriendCode, searchUserByCode, sendFriendRequest, searchedUser, isSearching, isSending, clearSearchedUser } = useFriendStore();
   const [selectedImg, setSelectedImg] = useState(null);
+  const [showAddFriend, setShowAddFriend] = useState(false);
+  const [friendCodeInput, setFriendCodeInput] = useState("");
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    getFriendCode();
+  }, []);
 
   const handleImageUpload = async (e) => {
     const file = e.target.files[0];
@@ -19,6 +28,26 @@ const ProfilePage = () => {
       setSelectedImg(base64Image);
       await updateProfile({ profilePic: base64Image });
     };
+  };
+
+  const copyToClipboard = () => {
+    navigator.clipboard.writeText(friendCode);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleSearchUser = async (e) => {
+    e.preventDefault();
+    if (!friendCodeInput.trim()) return;
+    await searchUserByCode(friendCodeInput.trim());
+  };
+
+  const handleSendFriendRequest = async () => {
+    if (searchedUser) {
+      await sendFriendRequest(friendCodeInput.trim());
+      setFriendCodeInput("");
+      setShowAddFriend(false);
+    }
   };
 
   return (
@@ -81,6 +110,82 @@ const ProfilePage = () => {
               </div>
               <p className="px-4 py-2.5 bg-base-200 rounded-lg border">{authUser?.email}</p>
             </div>
+
+            {/* Friend Code Section */}
+            <div className="space-y-1.5">
+              <div className="text-sm text-zinc-400 flex items-center gap-2">
+                <User className="w-4 h-4" />
+                Your Friend Code
+              </div>
+              <div className="flex gap-2">
+                <p className="px-4 py-2.5 bg-base-200 rounded-lg border flex-1 font-mono font-bold">
+                  {friendCode || "Loading..."}
+                </p>
+                <button
+                  onClick={copyToClipboard}
+                  className="px-4 py-2.5 bg-primary rounded-lg hover:bg-primary/80 transition"
+                >
+                  <Copy className="w-4 h-4" />
+                </button>
+              </div>
+              <p className="text-xs text-zinc-400">Share this code with others to receive friend requests</p>
+              {copied && <p className="text-xs text-green-500">Copied to clipboard!</p>}
+            </div>
+
+            {/* Add Friend Button */}
+            <button
+              onClick={() => setShowAddFriend(!showAddFriend)}
+              className="w-full px-4 py-2.5 bg-primary rounded-lg hover:bg-primary/80 transition flex items-center justify-center gap-2"
+            >
+              <Plus className="w-4 h-4" />
+              Add Friend
+            </button>
+
+            {/* Add Friend Form */}
+            {showAddFriend && (
+              <div className="border border-primary/50 rounded-lg p-4 space-y-4">
+                <form onSubmit={handleSearchUser} className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="Enter friend code..."
+                    value={friendCodeInput}
+                    onChange={(e) => setFriendCodeInput(e.target.value.toUpperCase())}
+                    className="flex-1 px-4 py-2 rounded-lg bg-base-200 border border-base-300 focus:outline-none focus:border-primary"
+                  />
+                  <button
+                    type="submit"
+                    disabled={isSearching}
+                    className="px-4 py-2 bg-primary rounded-lg hover:bg-primary/80 transition disabled:opacity-50"
+                  >
+                    {isSearching ? "Searching..." : "Search"}
+                  </button>
+                </form>
+
+                {/* Search Result */}
+                {searchedUser && (
+                  <div className="bg-base-200 rounded-lg p-4 space-y-3">
+                    <div className="flex items-center gap-3">
+                      <img
+                        src={searchedUser.profilePic || "/avatar.png"}
+                        alt={searchedUser.fullName}
+                        className="w-10 h-10 rounded-full object-cover"
+                      />
+                      <div>
+                        <p className="font-semibold">{searchedUser.fullName}</p>
+                        <p className="text-sm text-zinc-400">{searchedUser.email}</p>
+                      </div>
+                    </div>
+                    <button
+                      onClick={handleSendFriendRequest}
+                      disabled={isSending}
+                      className="w-full px-4 py-2 bg-primary rounded-lg hover:bg-primary/80 transition disabled:opacity-50"
+                    >
+                      {isSending ? "Sending..." : "Send Friend Request"}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
 
