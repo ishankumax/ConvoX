@@ -1,36 +1,22 @@
-import { Users } from "lucide-react";
-
 const SidebarSkeleton = () => {
-  // Create 8 skeleton items
-  const skeletonContacts = Array(8).fill(null);
+  const items = Array(7).fill(null);
 
-  
   return (
-    <aside
-      className="h-full w-20 lg:w-72 border-r border-base-300 
-    flex flex-col transition-all duration-200"
-    >
-      {/* Header */}
-      <div className="border-b border-base-300 w-full p-5">
-        <div className="flex items-center gap-2">
-          <Users className="w-6 h-6" />
-          <span className="font-medium hidden lg:block">Contacts</span>
-        </div>
+    <aside className="w-20 md:w-80 flex-shrink-0 border-r border-zinc-800/80 bg-[#09090b] flex flex-col overflow-hidden">
+      {/* Tab bar placeholder */}
+      <div className="p-3 border-b border-zinc-800/80 flex flex-col gap-2">
+        <div className="h-4 w-20 bg-zinc-800/60 rounded-md animate-pulse hidden md:block" />
+        <div className="h-8 rounded-lg bg-zinc-900 border border-zinc-800/80 animate-pulse" />
       </div>
 
-      {/* Skeleton Contacts */}
-      <div className="overflow-y-auto w-full py-3">
-        {skeletonContacts.map((_, idx) => (
-          <div key={idx} className="w-full p-3 flex items-center gap-3">
-            {/* Avatar skeleton */}
-            <div className="relative mx-auto lg:mx-0">
-              <div className="skeleton size-12 rounded-full" />
-            </div>
-
-            {/* User info skeleton - only visible on larger screens */}
-            <div className="hidden lg:block text-left min-w-0 flex-1">
-              <div className="skeleton h-4 w-32 mb-2" />
-              <div className="skeleton h-3 w-16" />
+      {/* User rows */}
+      <div className="flex-1 py-2 px-1.5 flex flex-col gap-1">
+        {items.map((_, i) => (
+          <div key={i} className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg">
+            <div className="w-9 h-9 rounded-full bg-zinc-800/60 animate-pulse shrink-0 mx-auto md:mx-0" />
+            <div className="hidden md:flex flex-col gap-1.5 flex-1">
+              <div className="h-3 w-24 bg-zinc-800/80 rounded animate-pulse" />
+              <div className="h-2 w-14 bg-zinc-900 rounded animate-pulse" />
             </div>
           </div>
         ))}

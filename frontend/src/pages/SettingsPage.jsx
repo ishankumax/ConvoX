@@ -1,117 +1,94 @@
-import { THEMES } from "../constants";
+import { Send, Sun, Moon } from "lucide-react";
 import { useThemeStore } from "../store/useThemeStore";
-import { Send } from "lucide-react";
 
 const PREVIEW_MESSAGES = [
   { id: 1, content: "Hey! How's it going?", isSent: false },
-  { id: 2, content: "I'm doing great! Just working on some new features.", isSent: true },
+  { id: 2, content: "Clean and crisp! Working on the new interface.", isSent: true },
 ];
 
 const SettingsPage = () => {
   const { theme, setTheme } = useThemeStore();
 
-  
   return (
-    <div className="h-screen container mx-auto px-4 pt-20 max-w-5xl">
-      <div className="space-y-6">
-        <div className="flex flex-col gap-1">
-          <h2 className="text-lg font-semibold">Theme</h2>
-          <p className="text-sm text-base-content/70">Choose a theme for your chat interface</p>
+    <div className="min-h-screen bg-[#09090b] pt-12 text-zinc-100">
+      <div className="max-w-xl mx-auto px-4 py-8">
+        <div className="mb-6">
+          <h1 className="text-lg font-semibold text-zinc-100 tracking-tight">Theme Settings</h1>
+          <p className="text-zinc-500 text-xs mt-0.5">Customize your appearance and interface preference.</p>
         </div>
 
-        <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-2">
-          {THEMES.map((t) => (
-            <button
-              key={t}
-              className={`
-                group flex flex-col items-center gap-1.5 p-2 rounded-lg transition-colors
-                ${theme === t ? "bg-base-200" : "hover:bg-base-200/50"}
-              `}
-              onClick={() => setTheme(t)}
-            >
-              <div className="relative h-8 w-full rounded-md overflow-hidden" data-theme={t}>
-                <div className="absolute inset-0 grid grid-cols-4 gap-px p-1">
-                  <div className="rounded bg-primary"></div>
-                  <div className="rounded bg-secondary"></div>
-                  <div className="rounded bg-accent"></div>
-                  <div className="rounded bg-neutral"></div>
-                </div>
-              </div>
-              <span className="text-[11px] font-medium truncate w-full text-center">
-                {t.charAt(0).toUpperCase() + t.slice(1)}
-              </span>
-            </button>
-          ))}
-        </div>
+        {/* Appearance section */}
+        <section className="bg-zinc-900/60 border border-zinc-800 rounded-xl p-5 mb-5">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-3">Interface Theme</h2>
 
-        {/* Preview Section */}
-        <h3 className="text-lg font-semibold mb-3">Preview</h3>
-        <div className="rounded-xl border border-base-300 overflow-hidden bg-base-100 shadow-lg">
-          <div className="p-4 bg-base-200">
-            <div className="max-w-lg mx-auto">
-              {/* Mock Chat UI */}
-              <div className="bg-base-100 rounded-xl shadow-sm overflow-hidden">
-                {/* Chat Header */}
-                <div className="px-4 py-3 border-b border-base-300 bg-base-100">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-primary-content font-medium">
-                      J
-                    </div>
-                    <div>
-                      <h3 className="font-medium text-sm">John Doe</h3>
-                      <p className="text-xs text-base-content/70">Online</p>
-                    </div>
-                  </div>
-                </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            {[
+              { id: "dark",  label: "Dark Mode",   icon: <Moon className="w-4 h-4" /> },
+              { id: "light", label: "Light Mode",  icon: <Sun className="w-4 h-4" /> },
+            ].map(({ id, label, icon }) => {
+              const active = theme === id;
+              return (
+                <button
+                  key={id}
+                  onClick={() => setTheme(id)}
+                  className={`flex items-center justify-center gap-2 py-3 px-4 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
+                    active
+                      ? "bg-zinc-800 border-zinc-600 text-zinc-100 shadow-xs"
+                      : "bg-zinc-900/80 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700"
+                  }`}
+                >
+                  {icon}
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </section>
 
-                {/* Chat Messages */}
-                <div className="p-4 space-y-4 min-h-[200px] max-h-[200px] overflow-y-auto bg-base-100">
-                  {PREVIEW_MESSAGES.map((message) => (
-                    <div
-                      key={message.id}
-                      className={`flex ${message.isSent ? "justify-end" : "justify-start"}`}
-                    >
-                      <div
-                        className={`
-                          max-w-[80%] rounded-xl p-3 shadow-sm
-                          ${message.isSent ? "bg-primary text-primary-content" : "bg-base-200"}
-                        `}
-                      >
-                        <p className="text-sm">{message.content}</p>
-                        <p
-                          className={`
-                            text-[10px] mt-1.5
-                            ${message.isSent ? "text-primary-content/70" : "text-base-content/70"}
-                          `}
-                        >
-                          12:00 PM
-                        </p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+        {/* Chat preview */}
+        <section className="bg-zinc-900/60 border border-zinc-800 rounded-xl p-5">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-3">Live Preview</h2>
 
-                {/* Chat Input */}
-                <div className="p-4 border-t border-base-300 bg-base-100">
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      className="input input-bordered flex-1 text-sm h-10"
-                      placeholder="Type a message..."
-                      value="This is a preview"
-                      readOnly
-                    />
-                    <button className="btn btn-primary h-10 min-h-0">
-                      <Send size={18} />
-                    </button>
-                  </div>
-                </div>
+          <div className="bg-[#0c0c0e] border border-zinc-800 rounded-xl overflow-hidden shadow-xs">
+            {/* Header */}
+            <div className="flex items-center gap-2.5 px-3.5 py-2.5 border-b border-zinc-800">
+              <div className="w-7 h-7 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center text-zinc-300 text-xs font-medium">J</div>
+              <div>
+                <p className="text-zinc-200 text-xs font-medium leading-none">Sarah Connor</p>
+                <p className="text-emerald-400 text-[10px] mt-0.5 leading-none">Active now</p>
               </div>
             </div>
+
+            {/* Messages */}
+            <div className="flex flex-col gap-2 p-3.5 min-h-[140px]">
+              {PREVIEW_MESSAGES.map((msg) => (
+                <div key={msg.id} className={`flex ${msg.isSent ? "justify-end" : "justify-start"}`}>
+                  <div className={`max-w-[75%] px-3 py-1.5 rounded-2xl text-xs leading-relaxed ${
+                    msg.isSent
+                      ? "bg-blue-600 text-white rounded-br-xs"
+                      : "bg-zinc-900 text-zinc-200 border border-zinc-800 rounded-bl-xs"
+                  }`}>
+                    <p>{msg.content}</p>
+                    <p className={`text-[9px] mt-0.5 ${msg.isSent ? "text-blue-200/80 text-right" : "text-zinc-500"}`}>12:00 PM</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Input */}
+            <div className="px-3 py-2.5 border-t border-zinc-800 flex items-center gap-2 bg-[#0c0c0e]">
+              <div className="flex-1 bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-1.5 text-xs text-zinc-500">
+                Write a message...
+              </div>
+              <button className="w-7 h-7 flex items-center justify-center rounded-lg bg-zinc-100 text-zinc-950">
+                <Send className="w-3 h-3" />
+              </button>
+            </div>
           </div>
-        </div>
+        </section>
       </div>
     </div>
   );
 };
+
 export default SettingsPage;

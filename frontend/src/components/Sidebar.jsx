@@ -2,115 +2,215 @@ import { useEffect, useState } from "react";
 import { useChatStore } from "../store/useChatStore";
 import { useFriendStore } from "../store/useFriendStore";
 import { useAuthStore } from "../store/useAuthStore";
+import { useCallStore } from "../store/useCallStore";
 import SidebarSkeleton from "./skeletons/SidebarSkeleton";
 import FriendRequests from "./FriendRequests";
 import AddFriendModal from "./AddFriendModal";
-import { Users, Mail, Plus } from "lucide-react";
+import CallHistoryPanel from "./CallHistoryPanel";
+import { Users, Mail, Plus, Phone, Search } from "lucide-react";
 
+const TAB = { FRIENDS: "friends", CALLS: "calls" };
 
 const Sidebar = () => {
-  const { getUsers, users, selectedUser, setSelectedUser, isUsersLoading } = useChatStore();
+  const { getUsers, users, selectedUser, setSelectedUser, isUsersLoading, unreadCounts, fetchUnreadCounts } = useChatStore();
   const { pendingRequests, getPendingRequests } = useFriendStore();
+  const { onlineUsers, socket } = useAuthStore();
+  const { missedCallCount } = useCallStore();
 
-  const { onlineUsers } = useAuthStore();
   const [showFriendRequests, setShowFriendRequests] = useState(false);
   const [showAddFriendModal, setShowAddFriendModal] = useState(false);
+  const [activeTab, setActiveTab] = useState(TAB.FRIENDS);
+  const [search, setSearch] = useState("");
 
   useEffect(() => {
     getUsers();
     getPendingRequests();
+    fetchUnreadCounts();
   }, []);
 
-    
+  // Global listener: increment unread badge for messages from non-selected users
+  useEffect(() => {
+    if (!socket) return;
+    const handler = (newMessage) => {
+      const currentSelected = useChatStore.getState().selectedUser;
+      if (currentSelected?._id === newMessage.senderId) return;
+      useChatStore.setState((state) => ({
+        unreadCounts: {
+          ...state.unreadCounts,
+          [newMessage.senderId]: (state.unreadCounts[newMessage.senderId] || 0) + 1,
+        },
+      }));
+    };
+    socket.on("newMessage", handler);
+    return () => socket.off("newMessage", handler);
+  }, [socket]);
+
   if (isUsersLoading) return <SidebarSkeleton />;
+
+  const filteredUsers = users.filter((u) =>
+    u.fullName.toLowerCase().includes(search.toLowerCase())
+  );
 
   return (
     <>
-      <aside className="h-full w-20 lg:w-72 border-r border-base-300 flex flex-col transition-all duration-200">
-        <div className="border-b border-base-300 w-full p-5">
+      <aside className="w-20 md:w-80 flex-shrink-0 border-r border-zinc-800/80 bg-[#09090b] flex flex-col overflow-hidden transition-all duration-150">
+        {/* Top Header & Actions */}
+        <div className="p-3 border-b border-zinc-800/80 flex flex-col gap-2.5 flex-shrink-0">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Users className="size-6" />
-              <span className="font-medium hidden lg:block">
-                {showFriendRequests ? "Requests" : "Friends"}
-              </span>
-            </div>
-            <div className="flex gap-2">
+            <span className="hidden md:inline text-xs font-semibold uppercase tracking-wider text-zinc-400">
+              Conversations
+            </span>
+            <div className="flex items-center gap-1 mx-auto md:mx-0">
               <button
                 onClick={() => setShowAddFriendModal(true)}
-                className="p-1.5 hover:bg-base-300 rounded-lg transition hidden lg:flex items-center justify-center"
+                className="w-7 h-7 rounded-md hover:bg-zinc-800/80 text-zinc-400 hover:text-zinc-200 transition-colors flex items-center justify-center"
                 title="Add Friend"
               >
-                <Plus className="size-5" />
+                <Plus className="w-4 h-4" />
               </button>
               {pendingRequests.length > 0 && (
                 <button
                   onClick={() => setShowFriendRequests(!showFriendRequests)}
-                  className="relative p-1.5 hover:bg-base-300 rounded-lg transition"
+                  className="relative w-7 h-7 rounded-md hover:bg-zinc-800/80 text-zinc-400 hover:text-zinc-200 transition-colors flex items-center justify-center"
                   title="Friend Requests"
                 >
-                  <Mail className="size-5" />
-                  <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
+                  <Mail className="w-4 h-4" />
+                  <span className="absolute -top-0.5 -right-0.5 bg-blue-600 text-white text-[9px] rounded-full w-3.5 h-3.5 flex items-center justify-center font-bold">
                     {pendingRequests.length}
                   </span>
                 </button>
               )}
             </div>
           </div>
+
+          {/* Minimal segmented control */}
+          <div className="bg-zinc-900/90 p-0.5 rounded-lg border border-zinc-800/90 flex gap-0.5">
+            <button
+              onClick={() => { setActiveTab(TAB.FRIENDS); setShowFriendRequests(false); }}
+              className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md text-xs transition-colors ${
+                activeTab === TAB.FRIENDS
+                  ? "bg-zinc-800 text-zinc-100 font-medium shadow-xs"
+                  : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40"
+              }`}
+            >
+              <Users className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden md:inline">{showFriendRequests ? "Requests" : "Chats"}</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab(TAB.CALLS)}
+              className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md text-xs transition-colors relative ${
+                activeTab === TAB.CALLS
+                  ? "bg-zinc-800 text-zinc-100 font-medium shadow-xs"
+                  : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40"
+              }`}
+            >
+              <Phone className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden md:inline">Calls</span>
+              {missedCallCount > 0 && (
+                <span className="ml-1 bg-red-500 text-white text-[9px] rounded-full px-1.5 py-0.2 font-mono font-semibold">
+                  {missedCallCount > 9 ? "9+" : missedCallCount}
+                </span>
+              )}
+            </button>
+          </div>
+
+          {/* Search input (Chats tab only) */}
+          {activeTab === TAB.FRIENDS && !showFriendRequests && (
+            <div className="hidden md:flex items-center gap-2 bg-zinc-900/60 border border-zinc-800/80 rounded-lg px-2.5 py-1.5 focus-within:border-zinc-700 transition-colors">
+              <Search className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search..."
+                className="flex-1 bg-transparent text-xs text-zinc-200 placeholder:text-zinc-500 outline-none"
+              />
+            </div>
+          )}
         </div>
 
-        <div className="overflow-y-auto w-full py-3 px-3">
-          {showFriendRequests ? (
-            <FriendRequests onRequestHandled={() => setShowFriendRequests(false)} />
+        {/* Content stream */}
+        <div className="overflow-y-auto no-scrollbar flex-1 py-1.5">
+          {activeTab === TAB.CALLS ? (
+            <CallHistoryPanel onClose={() => setActiveTab(TAB.FRIENDS)} />
+          ) : showFriendRequests ? (
+            <div className="p-2">
+              <FriendRequests onRequestHandled={() => setShowFriendRequests(false)} />
+            </div>
           ) : (
-            <>
-              {users.map((user) => (
-                <button
-                  key={user._id}
-                  onClick={() => setSelectedUser(user)}
-                  className={`
-                    w-full p-3 flex items-center gap-3
-                    hover:bg-base-300 transition-colors rounded-lg
-                    ${selectedUser?._id === user._id ? "bg-base-300 ring-1 ring-base-300" : ""}
-                  `}
-                >
-                  <div className="relative mx-auto lg:mx-0">
-                    <img
-                      src={user.profilePic || "/avatar.png"}
-                      alt={user.name}
-                      className="size-12 object-cover rounded-full"
-                    />
-                    {onlineUsers.includes(user._id) && (
-                      <span
-                        className="absolute bottom-0 right-0 size-3 bg-green-500 
-                        rounded-full ring-2 ring-zinc-900"
-                      />
+            <div className="px-1.5 flex flex-col gap-0.5">
+              {filteredUsers.map((user) => {
+                const isOnline = onlineUsers.includes(user._id);
+                const isSelected = selectedUser?._id === user._id;
+                const unreadCount = unreadCounts[user._id] || 0;
+
+                return (
+                  <button
+                    key={user._id}
+                    onClick={() => setSelectedUser(user)}
+                    className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg transition-colors text-left relative group ${
+                      isSelected
+                        ? "bg-zinc-800/70 text-zinc-100"
+                        : "hover:bg-zinc-900/70 text-zinc-300"
+                    }`}
+                  >
+                    {/* Selected accent pill on left */}
+                    {isSelected && (
+                      <span className="absolute left-0 top-2 bottom-2 w-0.5 bg-blue-500 rounded-r-full" />
                     )}
-                  </div>
 
-                  {/* User info - only visible on larger screens */}
-                  <div className="hidden lg:block text-left min-w-0">
-                    <div className="font-medium truncate">{user.fullName}</div>
-                    <div className="text-sm text-zinc-400">
-                      {onlineUsers.includes(user._id) ? "Online" : "Offline"}
+                    {/* Avatar */}
+                    <div className="relative shrink-0 mx-auto md:mx-0">
+                      <img
+                        src={user.profilePic || "/avatar.png"}
+                        alt={user.fullName}
+                        className="w-9 h-9 rounded-full object-cover border border-zinc-800/80"
+                      />
+                      {isOnline && (
+                        <span className="absolute bottom-0 right-0 w-2 h-2 bg-emerald-500 rounded-full ring-2 ring-[#09090b]" />
+                      )}
+                      {/* Mobile unread badge */}
+                      {unreadCount > 0 && (
+                        <span className="absolute -top-1 -right-1 md:hidden bg-blue-600 text-white text-[9px] font-bold rounded-full w-4 h-4 flex items-center justify-center">
+                          {unreadCount}
+                        </span>
+                      )}
                     </div>
-                  </div>
-                </button>
-              ))}
 
-              {users.length === 0 && (
-                <div className="text-center text-zinc-500 py-4">
-                  No friends yet
+                    {/* Info */}
+                    <div className="hidden md:flex min-w-0 flex-1 items-center justify-between gap-1.5">
+                      <div className="min-w-0 flex-1">
+                        <div className={`text-[13px] font-medium truncate ${isSelected ? "text-zinc-100" : "text-zinc-200"}`}>
+                          {user.fullName}
+                        </div>
+                        <div className="text-[11px] text-zinc-500 truncate mt-0.5">
+                          {isOnline ? "Active now" : user.email || "Offline"}
+                        </div>
+                      </div>
+                      {unreadCount > 0 && (
+                        <span className="bg-blue-600 text-white text-[10px] font-semibold rounded-full px-1.5 py-0.2 shrink-0">
+                          {unreadCount}
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+
+              {filteredUsers.length === 0 && (
+                <div className="text-center text-zinc-500 text-xs py-10">
+                  {search ? "No matches found" : "No contacts available"}
                 </div>
               )}
-            </>
+            </div>
           )}
         </div>
       </aside>
 
-      {/* Add Friend Modal */}
       <AddFriendModal isOpen={showAddFriendModal} onClose={() => setShowAddFriendModal(false)} />
     </>
   );
 };
+
 export default Sidebar;

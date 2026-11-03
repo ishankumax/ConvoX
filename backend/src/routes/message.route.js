@@ -1,15 +1,25 @@
 import express from "express";
 import { protectRoute } from "../middleware/auth.middleware.js";
-import { getMessages, getUsersForSidebar, sendMessage } from "../controllers/message.controller.js";
+import {
+  getMessages,
+  getUsersForSidebar,
+  sendMessage,
+  markMessagesSeen,
+  addReaction,
+  getUnreadCounts,
+} from "../controllers/message.controller.js";
 
 const router = express.Router();
 
-
 router.get("/users", protectRoute, getUsersForSidebar);
+router.get("/unread-counts", protectRoute, getUnreadCounts);
 router.get("/:id", protectRoute, getMessages);
-
-// This route is used to send a message to the selected user
-// The message is sent to the socket server and then to the receiver
 router.post("/send/:id", protectRoute, sendMessage);
+
+// Mark all messages from :senderId as seen
+router.put("/:senderId/seen", protectRoute, markMessagesSeen);
+
+// Add/update emoji reaction to a message
+router.post("/:messageId/react", protectRoute, addReaction);
 
 export default router;

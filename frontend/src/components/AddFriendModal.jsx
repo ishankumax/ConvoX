@@ -1,18 +1,21 @@
 import { useState } from "react";
 import { useFriendStore } from "../store/useFriendStore";
-import { X } from "lucide-react";
+import { X, Search, UserPlus } from "lucide-react";
 
 const AddFriendModal = ({ isOpen, onClose }) => {
-  const { searchUserByCode, sendFriendRequest, searchedUser, isSearching, isSending, clearSearchedUser } = useFriendStore();
+  const {
+    searchUserByCode, sendFriendRequest, searchedUser,
+    isSearching, isSending, clearSearchedUser,
+  } = useFriendStore();
   const [friendCodeInput, setFriendCodeInput] = useState("");
 
-  const handleSearchUser = async (e) => {
+  const handleSearch = async (e) => {
     e.preventDefault();
     if (!friendCodeInput.trim()) return;
     await searchUserByCode(friendCodeInput.trim());
   };
 
-  const handleSendFriendRequest = async () => {
+  const handleSend = async () => {
     if (searchedUser) {
       await sendFriendRequest(friendCodeInput.trim());
       setFriendCodeInput("");
@@ -29,61 +32,65 @@ const AddFriendModal = ({ isOpen, onClose }) => {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-base-100 rounded-lg p-6 w-96 max-w-full mx-4">
+    <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+      <div className="bg-[#121215] border border-zinc-800 rounded-xl p-5 w-96 max-w-full shadow-2xl">
+        {/* Header */}
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-xl font-semibold">Add Friend</h2>
+          <h2 className="text-zinc-100 font-semibold text-sm">Add Friend</h2>
           <button
             onClick={handleClose}
-            className="p-1 hover:bg-base-300 rounded-lg transition"
+            className="w-7 h-7 flex items-center justify-center text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/80 rounded-md transition-colors"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSearchUser} className="space-y-4">
-          <div className="space-y-2">
-            <label className="text-sm text-zinc-400">Friend Code</label>
+        {/* Search form */}
+        <form onSubmit={handleSearch} className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs text-zinc-400 font-medium">Friend Code</label>
             <input
               type="text"
-              placeholder="Enter friend code (e.g., ABC123)"
+              placeholder="e.g. ABC123"
               value={friendCodeInput}
               onChange={(e) => setFriendCodeInput(e.target.value.toUpperCase())}
-              className="w-full px-4 py-2 rounded-lg bg-base-200 border border-base-300 focus:outline-none focus:border-primary"
+              className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-100 text-xs placeholder:text-zinc-500 outline-none focus:border-zinc-700 transition-colors font-mono"
             />
-            <p className="text-xs text-zinc-400">Ask your friend for their code from their profile</p>
+            <p className="text-[11px] text-zinc-500">Find code on your friend's profile page</p>
           </div>
 
           <button
             type="submit"
             disabled={isSearching || !friendCodeInput.trim()}
-            className="w-full px-4 py-2 bg-primary rounded-lg hover:bg-primary/80 transition disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full py-2 rounded-lg bg-zinc-100 text-zinc-950 hover:bg-white text-xs font-semibold transition-all disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-1.5 cursor-pointer"
           >
-            {isSearching ? "Searching..." : "Search"}
+            <Search className="w-3.5 h-3.5" />
+            {isSearching ? "Searching…" : "Find User"}
           </button>
         </form>
 
-        {/* Search Result */}
+        {/* Result */}
         {searchedUser && (
-          <div className="mt-6 border-t border-base-300 pt-6 space-y-4">
-            <div className="bg-base-200 rounded-lg p-4 space-y-3">
-              <div className="flex items-center gap-3">
+          <div className="mt-4 pt-4 border-t border-zinc-800/80">
+            <div className="bg-zinc-900/80 border border-zinc-800 rounded-lg p-3 flex flex-col gap-2.5">
+              <div className="flex items-center gap-2.5">
                 <img
                   src={searchedUser.profilePic || "/avatar.png"}
                   alt={searchedUser.fullName}
-                  className="w-12 h-12 rounded-full object-cover"
+                  className="w-9 h-9 rounded-full object-cover border border-zinc-800"
                 />
-                <div>
-                  <p className="font-semibold">{searchedUser.fullName}</p>
-                  <p className="text-sm text-zinc-400">{searchedUser.email}</p>
+                <div className="min-w-0 flex-1">
+                  <p className="text-zinc-100 font-medium text-xs truncate">{searchedUser.fullName}</p>
+                  <p className="text-zinc-500 text-[11px] truncate">{searchedUser.email}</p>
                 </div>
               </div>
               <button
-                onClick={handleSendFriendRequest}
+                onClick={handleSend}
                 disabled={isSending}
-                className="w-full px-4 py-2 bg-primary rounded-lg hover:bg-primary/80 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full py-1.5 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium transition-colors disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                {isSending ? "Sending..." : "Send Friend Request"}
+                <UserPlus className="w-3.5 h-3.5" />
+                {isSending ? "Sending…" : "Send Request"}
               </button>
             </div>
           </div>

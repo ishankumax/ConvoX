@@ -31,7 +31,6 @@ export const useFriendStore = create((set, get) => ({
       set({ friends: res.data });
     } catch (error) {
       console.error("Error fetching friends:", error);
-      toast.error(error.response?.data?.error || "Failed to fetch friends");
     } finally {
       set({ isLoadingFriends: false });
     }
@@ -42,10 +41,10 @@ export const useFriendStore = create((set, get) => ({
     set({ isLoadingRequests: true });
     try {
       const res = await axiosInstance.get("/friends/requests/pending");
-      set({ pendingRequests: res.data });
+      set({ pendingRequests: res.data || [] });
     } catch (error) {
       console.error("Error fetching pending requests:", error);
-      toast.error(error.response?.data?.error || "Failed to fetch requests");
+      set({ pendingRequests: [] });
     } finally {
       set({ isLoadingRequests: false });
     }
