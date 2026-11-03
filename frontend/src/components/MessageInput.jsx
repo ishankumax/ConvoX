@@ -1,6 +1,7 @@
 import { useRef, useState, useCallback, useEffect } from "react";
 import { useChatStore } from "../store/useChatStore";
 import { useAuthStore } from "../store/useAuthStore";
+import { useThemeStore, ACCENT_COLORS } from "../store/useThemeStore";
 import { ArrowUp, Smile } from "lucide-react";
 
 const TYPING_DEBOUNCE_MS = 1500;
@@ -20,6 +21,8 @@ const MessageInput = () => {
 
   const { sendMessage, selectedUser } = useChatStore();
   const { socket } = useAuthStore();
+  const { accentColor } = useThemeStore();
+  const accent = ACCENT_COLORS[accentColor] || ACCENT_COLORS.blue;
 
   const handleTyping = useCallback(
     (value) => {
@@ -81,7 +84,7 @@ const MessageInput = () => {
   const canSend = !!text.trim();
 
   return (
-    <div className="p-3 border-t border-zinc-800/80 bg-[#0c0c0e] flex-shrink-0">
+    <div className="p-3 border-t border-zinc-800/80 bg-[var(--bg-surface)] flex-shrink-0">
       <form onSubmit={handleSendMessage} className="flex items-center gap-2 max-w-4xl mx-auto">
         {/* Input box */}
         <div className="flex-1 flex items-center bg-zinc-900/90 border border-zinc-800 rounded-xl px-3.5 py-2 gap-2 focus-within:border-zinc-700 transition-colors relative">
@@ -114,7 +117,7 @@ const MessageInput = () => {
                     key={emoji}
                     type="button"
                     onClick={() => handleAddEmoji(emoji)}
-                    className="text-base p-1.5 rounded-md hover:bg-zinc-800 hover:scale-110 transition-transform flex items-center justify-center"
+                    className="text-base p-1.5 rounded-md hover:bg-zinc-800 hover:scale-110 transition-transform flex items-center justify-center cursor-pointer"
                   >
                     {emoji}
                   </button>
@@ -124,16 +127,17 @@ const MessageInput = () => {
           </div>
         </div>
 
-        {/* Send button */}
+        {/* Send button with dynamic accent */}
         <button
           id="send-message-btn"
           type="submit"
           disabled={!canSend}
           className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-all ${
             canSend
-              ? "bg-zinc-100 text-zinc-950 hover:bg-white active:scale-95 shadow-xs font-semibold cursor-pointer"
+              ? "text-white active:scale-95 shadow-xs font-semibold cursor-pointer"
               : "bg-zinc-900 text-zinc-600 border border-zinc-800/80 cursor-not-allowed"
           }`}
+          style={canSend ? { backgroundColor: accent.value } : undefined}
           title="Send message"
         >
           <ArrowUp className="w-4 h-4 stroke-[2.5]" />
