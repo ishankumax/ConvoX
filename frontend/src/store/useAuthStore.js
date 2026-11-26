@@ -2,34 +2,39 @@ import { create } from "zustand";
 import { axiosInstance } from "../lib/axios.js";
 import toast from "react-hot-toast";
 import { io } from "socket.io-client";
+import { DEMO_AUTH_USER, DEMO_ONLINE_USER_IDS } from "../data/demoData.js";
 
 const BASE_URL = import.meta.env.MODE === "development" ? "http://localhost:5001" : "/";
 
-export const DEMO_USER = {
-  _id: "demo_user_1",
-  fullName: "Demo User",
-  email: "demo@sockettalk.com",
-  profilePic: "",
-  createdAt: "2026-01-01T00:00:00.000Z",
+export const DEMO_USER = DEMO_AUTH_USER;
+
+const mergeDemoOnline = (ids = [], isDemo = true) => {
+  if (!isDemo) return ids;
+  return Array.from(new Set([...ids, ...DEMO_ONLINE_USER_IDS]));
 };
 
 export const useAuthStore = create((set, get) => ({
   authUser: DEMO_USER,
+  isDemoMode: true,
   isSigningUp: false,
   isLoggingIn: false,
   isUpdatingProfile: false,
   isCheckingAuth: false,
-  onlineUsers: [],
+  onlineUsers: DEMO_ONLINE_USER_IDS,
   socket: null,
 
   checkAuth: async () => {
     try {
       const res = await axiosInstance.get("/auth/check");
-      set({ authUser: res.data });
+      set({ authUser: res.data, isDemoMode: false });
       get().connectSocket();
-    } catch (error) {
-      // Fallback to demo user so the app is immediately usable without a login wall
-      set({ authUser: DEMO_USER });
+    } catch {
+      // Fallback to populated demo mode so the app works immediately without DB/login
+      set({
+        authUser: get().authUser || DEMO_USER,
+        isDemoMode: true,
+        onlineUsers: mergeDemoOnline(get().onlineUsers, true),
+      });
       get().connectSocket();
     } finally {
       set({ isCheckingAuth: false });
@@ -40,7 +45,7 @@ export const useAuthStore = create((set, get) => ({
     set({ isSigningUp: true });
     try {
       const res = await axiosInstance.post("/auth/signup", data);
-      set({ authUser: res.data });
+      set({ authUser: res.data, isDemoMode: false });
       toast.success("Account created successfully");
       get().connectSocket();
     } catch (error) {
@@ -54,7 +59,7 @@ export const useAuthStore = create((set, get) => ({
     set({ isLoggingIn: true });
     try {
       const res = await axiosInstance.post("/auth/login", data);
-      set({ authUser: res.data });
+      set({ authUser: res.data, isDemoMode: false });
       toast.success("Logged in successfully");
       get().connectSocket();
     } catch (error) {
@@ -67,12 +72,30 @@ export const useAuthStore = create((set, get) => ({
   logout: async () => {
     try {
       await axiosInstance.post("/auth/logout");
-    } catch (error) {
-      // ignore
+    } catch {
+      // Ignore in demo mode
     } finally {
-      set({ authUser: DEMO_USER });
-      toast.success("Reset session to Demo user");
+      await get().resetDemoWorkspace();
     }
+  },
+
+  resetDemoWorkspace: async () => {
+    set({
+      authUser: DEMO_USER,
+      isDemoMode: true,
+      onlineUsers: DEMO_ONLINE_USER_IDS,
+    });
+
+    const [{ useChatStore }, { useFriendStore }, { useCallStore }] = await Promise.all([
+      import("./useChatStore.js"),
+      import("./useFriendStore.js"),
+      import("./useCallStore.js"),
+    ]);
+
+    useChatStore.getState().resetDemoChats();
+    useFriendStore.getState().resetDemoFriends();
+    useCallStore.getState().resetDemoCalls();
+    toast.success("Demo workspace reset");
   },
 
   updateProfile: async (data) => {
@@ -81,15 +104,17 @@ export const useAuthStore = create((set, get) => ({
       const res = await axiosInstance.put("/auth/update-profile", data);
       set({ authUser: res.data });
       toast.success("Profile updated successfully");
-    } catch (error) {
+    } catch {
       // Allow demo user to preview profile updates locally
       set((state) => ({
         authUser: {
           ...state.authUser,
-          ...(data.profilePic ? { profilePic: data.profilePic } : {}),
+          ...(data.profilePic !== undefined ? { profilePic: data.profilePic } : {}),
+          ...(data.fullName !== undefined ? { fullName: data.fullName } : {}),
+          ...(data.bio !== undefined ? { bio: data.bio } : {}),
         },
       }));
-      toast.success("Profile photo updated locally");
+      toast.success("Profile updated (Demo Mode)");
     } finally {
       set({ isUpdatingProfile: false });
     }
@@ -99,31 +124,25 @@ export const useAuthStore = create((set, get) => ({
     const { authUser } = get();
     if (!authUser) return;
 
-    // If socket is already connected, don't recreate it
     if (get().socket?.connected) return;
 
-    // Clean up any existing socket to avoid memory/socket leak
     if (get().socket) {
       get().socket.disconnect();
     }
 
     const socket = io(BASE_URL, {
       query: { userId: authUser._id },
+      reconnectionAttempts: 2,
     });
     socket.connect();
     set({ socket });
 
     socket.on("getOnlineUsers", (userIds) => {
-      set({ onlineUsers: userIds });
+      set({ onlineUsers: mergeDemoOnline(userIds, get().isDemoMode) });
     });
 
-    // Wire up call events
     import("./useCallStore.js").then(({ useCallStore }) => {
       useCallStore.getState().subscribeToCallEvents(socket);
-    });
-
-    // Fetch missed call count on connect
-    import("./useCallStore.js").then(({ useCallStore }) => {
       useCallStore.getState().fetchMissedCallCount();
     });
   },
@@ -131,7 +150,6 @@ export const useAuthStore = create((set, get) => ({
   disconnectSocket: () => {
     const socket = get().socket;
     if (socket?.connected) {
-      // Unsubscribe call events
       import("./useCallStore.js").then(({ useCallStore }) => {
         useCallStore.getState().unsubscribeFromCallEvents(socket);
       });
