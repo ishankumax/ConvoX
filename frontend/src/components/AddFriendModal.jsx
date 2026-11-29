@@ -1,12 +1,21 @@
 import { useState } from "react";
 import { useFriendStore } from "../store/useFriendStore";
-import { X, Search, UserPlus } from "lucide-react";
+import { useThemeStore, ACCENT_COLORS } from "../store/useThemeStore";
+import { X, Search, UserPlus, Check } from "lucide-react";
 
 const AddFriendModal = ({ isOpen, onClose }) => {
   const {
-    searchUserByCode, sendFriendRequest, searchedUser,
-    isSearching, isSending, clearSearchedUser,
+    searchUserByCode,
+    sendFriendRequest,
+    searchedUser,
+    discoverableUsers,
+    sentRequestIds,
+    isSearching,
+    isSending,
+    clearSearchedUser,
   } = useFriendStore();
+  const { accentColor } = useThemeStore();
+  const accent = ACCENT_COLORS[accentColor] || ACCENT_COLORS.blue;
   const [friendCodeInput, setFriendCodeInput] = useState("");
 
   const handleSearch = async (e) => {
@@ -15,9 +24,11 @@ const AddFriendModal = ({ isOpen, onClose }) => {
     await searchUserByCode(friendCodeInput.trim());
   };
 
-  const handleSend = async () => {
-    if (searchedUser) {
-      await sendFriendRequest(friendCodeInput.trim());
+  const handleSend = async (codeOverride) => {
+    const code = codeOverride || searchedUser?.friendCode || friendCodeInput.trim();
+    if (!code) return;
+    await sendFriendRequest(code);
+    if (!codeOverride) {
       setFriendCodeInput("");
       clearSearchedUser();
     }
@@ -32,66 +43,141 @@ const AddFriendModal = ({ isOpen, onClose }) => {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-      <div className="bg-[#121215] border border-zinc-800 rounded-xl p-5 w-96 max-w-full shadow-2xl">
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+      <div
+        className="bg-[var(--bg-elevated)] border border-[var(--border-default)] rounded-2xl p-5 w-[420px] max-w-full max-h-[85vh] flex flex-col"
+        style={{ boxShadow: "var(--shadow-popover)" }}
+      >
         {/* Header */}
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-zinc-100 font-semibold text-sm">Add Friend</h2>
+          <div>
+            <h2 className="text-[var(--text-primary)] font-semibold text-[15px] tracking-tight">
+              Discover &amp; Add Friends
+            </h2>
+            <p className="text-[11.5px] text-[var(--text-muted)] mt-0.5">
+              Search by friend code or name, or pick from suggested people.
+            </p>
+          </div>
           <button
             onClick={handleClose}
-            className="w-7 h-7 flex items-center justify-center text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/80 rounded-md transition-colors"
+            className="w-7 h-7 flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] rounded-lg transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Search form */}
-        <form onSubmit={handleSearch} className="flex flex-col gap-3">
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs text-zinc-400 font-medium">Friend Code</label>
-            <input
-              type="text"
-              placeholder="e.g. ABC123"
-              value={friendCodeInput}
-              onChange={(e) => setFriendCodeInput(e.target.value.toUpperCase())}
-              className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-100 text-xs placeholder:text-zinc-500 outline-none focus:border-zinc-700 transition-colors font-mono"
-            />
-            <p className="text-[11px] text-zinc-500">Find code on your friend's profile page</p>
-          </div>
-
+        <form onSubmit={handleSearch} className="flex gap-2">
+          <input
+            type="text"
+            placeholder="Code (e.g. ZOE404) or name..."
+            value={friendCodeInput}
+            onChange={(e) => setFriendCodeInput(e.target.value)}
+            className="flex-1 px-3 py-2 rounded-xl bg-[var(--bg-input)] border border-[var(--border-default)] text-[var(--text-primary)] text-[13px] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--border-strong)] focus:ring-2 focus:ring-[var(--accent-ring)] transition-all"
+          />
           <button
             type="submit"
             disabled={isSearching || !friendCodeInput.trim()}
-            className="w-full py-2 rounded-lg bg-zinc-100 text-zinc-950 hover:bg-white text-xs font-semibold transition-all disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-1.5 cursor-pointer"
+            className="px-3.5 py-2 rounded-xl bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] hover:bg-[var(--btn-primary-hover)] text-[12.5px] font-semibold transition-all disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
           >
             <Search className="w-3.5 h-3.5" />
-            {isSearching ? "Searching…" : "Find User"}
+            {isSearching ? "…" : "Find"}
           </button>
         </form>
 
-        {/* Result */}
+        {/* Search Result */}
         {searchedUser && (
-          <div className="mt-4 pt-4 border-t border-zinc-800/80">
-            <div className="bg-zinc-900/80 border border-zinc-800 rounded-lg p-3 flex flex-col gap-2.5">
-              <div className="flex items-center gap-2.5">
+          <div className="mt-3 pt-3 border-t border-[var(--border-subtle)]">
+            <div className="bg-[var(--bg-input)] border border-[var(--border-default)] rounded-xl p-3 flex items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
                 <img
                   src={searchedUser.profilePic || "/avatar.png"}
                   alt={searchedUser.fullName}
-                  className="w-9 h-9 rounded-full object-cover border border-zinc-800"
+                  className="w-9 h-9 rounded-full object-cover border border-[var(--border-subtle)]"
                 />
-                <div className="min-w-0 flex-1">
-                  <p className="text-zinc-100 font-medium text-xs truncate">{searchedUser.fullName}</p>
-                  <p className="text-zinc-500 text-[11px] truncate">{searchedUser.email}</p>
+                <div className="min-w-0">
+                  <p className="text-[var(--text-primary)] font-medium text-[13px] truncate">
+                    {searchedUser.fullName}
+                  </p>
+                  <p className="text-[var(--text-muted)] text-[11px] truncate font-mono">
+                    {searchedUser.friendCode || searchedUser.email}
+                  </p>
                 </div>
               </div>
               <button
-                onClick={handleSend}
-                disabled={isSending}
-                className="w-full py-1.5 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium transition-colors disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
+                onClick={() => handleSend()}
+                disabled={isSending || sentRequestIds.includes(searchedUser._id)}
+                className="px-3 py-1.5 rounded-lg text-white text-[12px] font-medium transition-opacity hover:opacity-90 disabled:opacity-50 flex items-center gap-1 cursor-pointer shrink-0"
+                style={{ backgroundColor: accent.value }}
               >
-                <UserPlus className="w-3.5 h-3.5" />
-                {isSending ? "Sending…" : "Send Request"}
+                {sentRequestIds.includes(searchedUser._id) ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" /> Sent
+                  </>
+                ) : (
+                  <>
+                    <UserPlus className="w-3.5 h-3.5" /> Add
+                  </>
+                )}
               </button>
+            </div>
+          </div>
+        )}
+
+        {/* Suggested Discoverable People */}
+        {discoverableUsers.length > 0 && (
+          <div className="mt-4 pt-3 border-t border-[var(--border-subtle)] overflow-y-auto no-scrollbar">
+            <p className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)] mb-2">
+              People on ConvoX
+            </p>
+            <div className="flex flex-col gap-2">
+              {discoverableUsers.map((person) => {
+                const alreadySent = sentRequestIds.includes(person._id);
+                return (
+                  <div
+                    key={person._id}
+                    className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-[var(--bg-input)]/70 border border-[var(--border-subtle)]"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <img
+                        src={person.profilePic || "/avatar.png"}
+                        alt={person.fullName}
+                        className="w-9 h-9 rounded-full object-cover border border-[var(--border-subtle)] shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-medium text-[var(--text-primary)] truncate">
+                          {person.fullName}
+                        </p>
+                        <p className="text-[11px] text-[var(--text-muted)] truncate">
+                          {person.role} · <span className="font-mono">{person.friendCode}</span>
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={alreadySent || isSending}
+                      onClick={() => handleSend(person.friendCode)}
+                      className={`px-2.5 py-1.5 rounded-lg text-[11.5px] font-medium flex items-center gap-1 transition-all shrink-0 cursor-pointer ${
+                        alreadySent
+                          ? "bg-emerald-500/12 text-emerald-500 border border-emerald-500/25 cursor-default"
+                          : "text-white hover:opacity-90"
+                      }`}
+                      style={!alreadySent ? { backgroundColor: accent.value } : undefined}
+                    >
+                      {alreadySent ? (
+                        <>
+                          <Check className="w-3 h-3" /> Sent
+                        </>
+                      ) : (
+                        <>
+                          <UserPlus className="w-3 h-3" /> Add
+                        </>
+                      )}
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { axiosInstance } from "../lib/axios";
 import toast from "react-hot-toast";
+import { DEMO_CALL_HISTORY, DEMO_USERS } from "../data/demoData";
 
 const buildIceServers = () => {
   const iceServers = [
@@ -31,6 +32,7 @@ const ICE_SERVERS = buildIceServers();
 
 let peerConnection = null;
 let iceCandidateQueue = [];
+let demoCallTimeout = null;
 
 const mediaConstraints = {
   audio: {
@@ -153,18 +155,25 @@ function attachConnectionHandlers(socket, targetId, callId, get) {
 
 export const useCallStore = create((set, get) => ({
   // ─── State ─────────────────────────────────────────────────────────────────
-  incomingCall: null,      // { callerId, callerName, callerPic, callType, offer, callId }
-  activeCall: null,        // { peerId, peerName, peerPic, callType, callId, startTime }
+  incomingCall: null,
+  activeCall: null,
   localStream: null,
   remoteStream: null,
   isMuted: false,
   isVideoOff: false,
-  callStatus: "idle",      // "idle" | "calling" | "ringing" | "connected" | "ended"
-  missedCallCount: 0,
-  callHistory: [],
+  callStatus: "idle", // "idle" | "calling" | "ringing" | "connected" | "ended"
+  missedCallCount: 2,
+  callHistory: DEMO_CALL_HISTORY,
+
+  resetDemoCalls: () => {
+    get()._cleanupCall("reset");
+    set({
+      callHistory: DEMO_CALL_HISTORY,
+      missedCallCount: 2,
+    });
+  },
 
   subscribeToCallEvents: (socket) => {
-    // Remove all existing listeners first to prevent duplicates
     socket.removeAllListeners("call:incoming");
     socket.removeAllListeners("call:answered");
     socket.removeAllListeners("call:ice-candidate");
@@ -176,22 +185,19 @@ export const useCallStore = create((set, get) => ({
     socket.removeAllListeners("call:accepted-elsewhere");
     socket.removeAllListeners("call:rejected-elsewhere");
 
-    // Incoming call from another user
-    socket.on("call:incoming", ({ callerId, callType, offer, callId }) => {
-      // If already in an active call, ignore this incoming call event (server is the source of truth for busy states)
-      if (get().callStatus !== "idle") {
-        return;
-      }
-      set({ incomingCall: { callerId, callType, offer, callId }, callStatus: "ringing" });
+    socket.on("call:incoming", ({ callerId, callerName, callerPic, callType, offer, callId }) => {
+      if (get().callStatus !== "idle") return;
+      set({
+        incomingCall: { callerId, callerName, callerPic, callType, offer, callId },
+        callStatus: "ringing",
+      });
     });
 
-    // Our call was answered
-    socket.on("call:answered", async ({ answer, callId, calleeId }) => {
+    socket.on("call:answered", async ({ answer }) => {
       if (!peerConnection) return;
       try {
         await peerConnection.setRemoteDescription(new RTCSessionDescription(answer));
         set({ callStatus: "connected" });
-        // Drain queued ICE candidates
         while (iceCandidateQueue.length > 0) {
           const candidate = iceCandidateQueue.shift();
           try {
@@ -205,8 +211,7 @@ export const useCallStore = create((set, get) => ({
       }
     });
 
-    // ICE candidate from peer
-    socket.on("call:ice-candidate", async ({ candidate, callId }) => {
+    socket.on("call:ice-candidate", async ({ candidate }) => {
       if (!candidate) return;
       if (peerConnection && peerConnection.remoteDescription) {
         try {
@@ -219,45 +224,37 @@ export const useCallStore = create((set, get) => ({
       }
     });
 
-    // Our call was rejected
     socket.on("call:rejected", ({ callId }) => {
-      // Only handle if we're actually in a calling state for this callId
       const { activeCall, callStatus } = get();
       if (callStatus !== "calling" || activeCall?.callId !== callId) return;
-      
+
       toast.error("Call declined");
       get()._cleanupCall("rejected");
     });
 
-    // Call was ended by peer
-    socket.on("call:ended", ({ callId, endedBy }) => {
+    socket.on("call:ended", () => {
       get()._cleanupCall("ended");
     });
 
-    // Our call was cancelled before answer
-    socket.on("call:cancelled", ({ callId }) => {
+    socket.on("call:cancelled", () => {
       set({ incomingCall: null, callStatus: "idle" });
     });
 
-    // Target is offline
     socket.on("call:user-offline", () => {
       toast.error("User is offline");
       get()._cleanupCall("user_offline");
     });
 
-    // Target is busy
     socket.on("call:busy", () => {
       toast.error("User is busy in another call");
       get()._cleanupCall("busy");
     });
 
-    // Call was answered on another device
-    socket.on("call:accepted-elsewhere", ({ callId }) => {
+    socket.on("call:accepted-elsewhere", () => {
       set({ incomingCall: null, callStatus: "idle" });
     });
 
-    // Call was rejected on another device
-    socket.on("call:rejected-elsewhere", ({ callId }) => {
+    socket.on("call:rejected-elsewhere", () => {
       set({ incomingCall: null, callStatus: "idle" });
     });
   },
@@ -275,21 +272,76 @@ export const useCallStore = create((set, get) => ({
     socket.removeAllListeners("call:rejected-elsewhere");
   },
 
+  // ─── Trigger Interactive Demo Incoming Call ────────────────────────────────
+  simulateIncomingCall: (user, callType = "video") => {
+    if (get().callStatus !== "idle") return;
+    const caller = user || DEMO_USERS[0];
+    set({
+      incomingCall: {
+        callerId: caller._id,
+        callerName: caller.fullName,
+        callerPic: caller.profilePic,
+        callType,
+        callId: `demo-in-${Date.now()}`,
+        isDemo: true,
+      },
+      callStatus: "ringing",
+    });
+  },
+
   // ─── Initiate a Call (Caller) ──────────────────────────────────────────────
   initiateCall: async (user, callType) => {
-    // Guard: don't start a call if one is already in progress
     if (get().callStatus !== "idle") return;
 
     const { useAuthStore } = await import("./useAuthStore.js");
     const socket = useAuthStore.getState().socket;
     const authUser = useAuthStore.getState().authUser;
+    const isDemoTarget = Boolean(user?._id?.startsWith("demo_"));
+
+    const callId = `${authUser?._id || "demo_user_1"}-${user._id}-${Date.now()}`;
+
+    // Demo simulation path for seeded demo contacts
+    if (isDemoTarget) {
+      let localStream = null;
+      try {
+        if (navigator?.mediaDevices?.getUserMedia) {
+          localStream = await getLocalMedia(callType);
+        }
+      } catch {
+        // Proceed smoothly without hardware camera/mic in simulated demo mode
+      }
+
+      set({
+        localStream,
+        callStatus: "calling",
+        activeCall: {
+          peerId: user._id,
+          peerName: user.fullName,
+          peerPic: user.profilePic,
+          callType,
+          callId,
+          startTime: new Date(),
+          isDemo: true,
+        },
+      });
+
+      if (demoCallTimeout) clearTimeout(demoCallTimeout);
+      demoCallTimeout = setTimeout(() => {
+        if (get().callStatus === "calling" && get().activeCall?.callId === callId) {
+          set((state) => ({
+            callStatus: "connected",
+            activeCall: state.activeCall
+              ? { ...state.activeCall, startTime: new Date() }
+              : null,
+          }));
+        }
+      }, 1800);
+      return;
+    }
 
     if (!socket) return;
 
-    const callId = `${authUser._id}-${user._id}-${Date.now()}`;
-
     try {
-      // Get local media
       const localStream = await getLocalMedia(callType);
       set({
         localStream,
@@ -304,10 +356,8 @@ export const useCallStore = create((set, get) => ({
         },
       });
 
-      // Create peer connection
       peerConnection = new RTCPeerConnection(ICE_SERVERS);
 
-      // Add local tracks
       localStream.getTracks().forEach((track) => {
         peerConnection.addTrack(track, localStream);
       });
@@ -315,7 +365,6 @@ export const useCallStore = create((set, get) => ({
       attachRemoteTrackHandler(set, get);
       attachConnectionHandlers(socket, user._id, callId, get);
 
-      // Create offer
       const offer = await peerConnection.createOffer();
       await peerConnection.setLocalDescription(offer);
 
@@ -340,7 +389,37 @@ export const useCallStore = create((set, get) => ({
     const socket = useAuthStore.getState().socket;
     const { incomingCall } = get();
 
-    if (!socket || !incomingCall) return;
+    if (!incomingCall) return;
+
+    // Demo incoming call path
+    if (incomingCall.isDemo) {
+      let localStream = null;
+      try {
+        if (navigator?.mediaDevices?.getUserMedia) {
+          localStream = await getLocalMedia(incomingCall.callType);
+        }
+      } catch {
+        // Proceed smoothly without camera/mic permissions in simulated demo mode
+      }
+
+      set({
+        localStream,
+        activeCall: {
+          peerId: incomingCall.callerId,
+          peerName: incomingCall.callerName || "Demo Contact",
+          peerPic: incomingCall.callerPic || "",
+          callType: incomingCall.callType,
+          callId: incomingCall.callId,
+          startTime: new Date(),
+          isDemo: true,
+        },
+        incomingCall: null,
+        callStatus: "connected",
+      });
+      return;
+    }
+
+    if (!socket) return;
 
     const { callerId, callType, offer, callId } = incomingCall;
 
@@ -359,7 +438,6 @@ export const useCallStore = create((set, get) => ({
 
       await peerConnection.setRemoteDescription(new RTCSessionDescription(offer));
 
-      // Drain queued ICE candidates
       while (iceCandidateQueue.length > 0) {
         const candidate = iceCandidateQueue.shift();
         try {
@@ -374,7 +452,6 @@ export const useCallStore = create((set, get) => ({
 
       socket.emit("call:answer", { callerId, answer, callId });
 
-      // We need caller's user info — it'll be populated from chat users
       set({
         activeCall: {
           peerId: callerId,
@@ -398,16 +475,45 @@ export const useCallStore = create((set, get) => ({
   rejectCall: async () => {
     const { useAuthStore } = await import("./useAuthStore.js");
     const socket = useAuthStore.getState().socket;
+    const authUser = useAuthStore.getState().authUser;
     const { incomingCall } = get();
 
-    if (!socket || !incomingCall) return;
+    if (!incomingCall) return;
+
+    if (incomingCall.isDemo) {
+      const demoEntry = {
+        _id: incomingCall.callId,
+        callId: incomingCall.callId,
+        callerId: {
+          _id: incomingCall.callerId,
+          fullName: incomingCall.callerName,
+          profilePic: incomingCall.callerPic,
+        },
+        recipientId: {
+          _id: authUser?._id || "demo_user_1",
+          fullName: authUser?.fullName || "You",
+        },
+        callType: incomingCall.callType,
+        status: "rejected",
+        duration: 0,
+        createdAt: new Date().toISOString(),
+      };
+      set((state) => ({
+        incomingCall: null,
+        callStatus: "idle",
+        callHistory: [demoEntry, ...state.callHistory],
+      }));
+      toast("Call declined");
+      return;
+    }
+
+    if (!socket) return;
 
     socket.emit("call:reject", {
       callerId: incomingCall.callerId,
       callId: incomingCall.callId,
     });
 
-    // Log as rejected call
     try {
       await axiosInstance.post("/calls/log", {
         callId: incomingCall.callId,
@@ -429,28 +535,58 @@ export const useCallStore = create((set, get) => ({
   endCall: async () => {
     const { useAuthStore } = await import("./useAuthStore.js");
     const socket = useAuthStore.getState().socket;
+    const authUser = useAuthStore.getState().authUser;
     const { activeCall } = get();
 
-    if (!socket || !activeCall) return;
+    if (!activeCall) return;
+
+    const duration = activeCall.startTime
+      ? Math.max(1, Math.floor((new Date() - new Date(activeCall.startTime)) / 1000))
+      : 0;
+
+    if (activeCall.isDemo) {
+      const demoEntry = {
+        _id: activeCall.callId,
+        callId: activeCall.callId,
+        callerId: {
+          _id: authUser?._id || "demo_user_1",
+          fullName: authUser?.fullName || "You",
+        },
+        recipientId: {
+          _id: activeCall.peerId,
+          fullName: activeCall.peerName,
+          profilePic: activeCall.peerPic,
+        },
+        callType: activeCall.callType,
+        status: "completed",
+        duration,
+        createdAt: new Date().toISOString(),
+      };
+      set((state) => ({
+        callHistory: [demoEntry, ...state.callHistory],
+      }));
+      get()._cleanupCall("normal");
+      return;
+    }
+
+    if (!socket) return;
 
     socket.emit("call:end", {
       targetId: activeCall.peerId,
       callId: activeCall.callId,
     });
 
-    // Calculate duration
-    const duration = activeCall.startTime
+    const rawDuration = activeCall.startTime
       ? Math.floor((new Date() - new Date(activeCall.startTime)) / 1000)
       : 0;
 
-    // Log completed call
     try {
       await axiosInstance.post("/calls/log", {
         callId: activeCall.callId,
         recipientId: activeCall.peerId,
         callType: activeCall.callType,
         status: "completed",
-        duration,
+        duration: rawDuration,
         startTime: activeCall.startTime,
         endTime: new Date().toISOString(),
         endReason: "normal",
@@ -466,16 +602,43 @@ export const useCallStore = create((set, get) => ({
   cancelCall: async () => {
     const { useAuthStore } = await import("./useAuthStore.js");
     const socket = useAuthStore.getState().socket;
+    const authUser = useAuthStore.getState().authUser;
     const { activeCall } = get();
 
-    if (!socket || !activeCall) return;
+    if (!activeCall) return;
+
+    if (activeCall.isDemo) {
+      const demoEntry = {
+        _id: activeCall.callId,
+        callId: activeCall.callId,
+        callerId: {
+          _id: authUser?._id || "demo_user_1",
+          fullName: authUser?.fullName || "You",
+        },
+        recipientId: {
+          _id: activeCall.peerId,
+          fullName: activeCall.peerName,
+          profilePic: activeCall.peerPic,
+        },
+        callType: activeCall.callType,
+        status: "missed",
+        duration: 0,
+        createdAt: new Date().toISOString(),
+      };
+      set((state) => ({
+        callHistory: [demoEntry, ...state.callHistory],
+      }));
+      get()._cleanupCall("cancelled");
+      return;
+    }
+
+    if (!socket) return;
 
     socket.emit("call:cancel", {
       targetId: activeCall.peerId,
       callId: activeCall.callId,
     });
 
-    // Log as missed (from caller's side, it's a cancelled outgoing)
     try {
       await axiosInstance.post("/calls/log", {
         callId: activeCall.callId,
@@ -496,19 +659,21 @@ export const useCallStore = create((set, get) => ({
   // ─── Media Controls ────────────────────────────────────────────────────────
   toggleMute: () => {
     const { localStream, isMuted } = get();
-    if (!localStream) return;
-    localStream.getAudioTracks().forEach((track) => {
-      track.enabled = isMuted; // toggle
-    });
+    if (localStream) {
+      localStream.getAudioTracks().forEach((track) => {
+        track.enabled = isMuted;
+      });
+    }
     set({ isMuted: !isMuted });
   },
 
   toggleVideo: () => {
     const { localStream, isVideoOff } = get();
-    if (!localStream) return;
-    localStream.getVideoTracks().forEach((track) => {
-      track.enabled = isVideoOff; // toggle
-    });
+    if (localStream) {
+      localStream.getVideoTracks().forEach((track) => {
+        track.enabled = isVideoOff;
+      });
+    }
     set({ isVideoOff: !isVideoOff });
   },
 
@@ -516,18 +681,22 @@ export const useCallStore = create((set, get) => ({
   fetchAllCalls: async () => {
     try {
       const res = await axiosInstance.get("/calls/all");
-      set({ callHistory: res.data });
-    } catch (err) {
-      console.error("Failed to fetch call history:", err);
+      if (Array.isArray(res.data)) {
+        set({ callHistory: res.data });
+      }
+    } catch {
+      // Keep demo call history cleanly without error spam
     }
   },
 
   fetchMissedCallCount: async () => {
     try {
       const res = await axiosInstance.get("/calls/missed/count");
-      set({ missedCallCount: res.data.count });
-    } catch (err) {
-      console.error("Failed to fetch missed call count:", err);
+      if (typeof res.data?.count === "number") {
+        set({ missedCallCount: res.data.count });
+      }
+    } catch {
+      // Keep demo missed call count cleanly
     }
   },
 
@@ -535,16 +704,19 @@ export const useCallStore = create((set, get) => ({
     try {
       await axiosInstance.put("/calls/missed/seen");
       set({ missedCallCount: 0 });
-    } catch (err) {
-      console.error("Failed to mark calls as seen:", err);
+    } catch {
+      set({ missedCallCount: 0 });
     }
   },
 
   // ─── Internal Cleanup ──────────────────────────────────────────────────────
-  _cleanupCall: (reason) => {
-    const { localStream } = get();
+  _cleanupCall: () => {
+    if (demoCallTimeout) {
+      clearTimeout(demoCallTimeout);
+      demoCallTimeout = null;
+    }
 
-    // Stop all local media tracks
+    const { localStream } = get();
     if (localStream) {
       localStream.getTracks().forEach((track) => track.stop());
     }
