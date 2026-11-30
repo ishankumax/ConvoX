@@ -744,9 +744,9 @@ describe('Preservation Properties - Established Call Functionality', () => {
    * 
    * Verifies that call logging always includes required fields
    */
-  it('property: call logging should always include required fields for any call type', () => {
-    fc.assert(
-      fc.property(
+  it('property: call logging should always include required fields for any call type', async () => {
+    await fc.assert(
+      fc.asyncProperty(
         fc.record({
           callType: fc.constantFrom('audio', 'video'),
           duration: fc.integer({ min: 0, max: 3600 }),
